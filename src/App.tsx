@@ -8,7 +8,22 @@ const fmt=(n:number)=>Number(n||0).toLocaleString('en-IN',{maximumFractionDigits
 function App(){ const [session,setSession]=useState<any>(null),[profile,setProfile]=useState<Profile|null>(null),[loading,setLoading]=useState(true),[entries,setEntries]=useState<Entry[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[mult,setMult]=useState(10),[notice,setNotice]=useState(''); const loc=useLocation();
  const load=async()=>{if(!supabase)return;const {data:{session:s}}=await supabase.auth.getSession();setSession(s);if(s){const {data:p}=await supabase.from('profiles').select('*').eq('id',s.user.id).maybeSingle();setProfile(p as Profile|null);if(p){const [{data:e},{data:ps},{data:m}]=await Promise.all([supabase.from('daily_entries').select('*').order('entry_date',{ascending:false}),supabase.from('profiles').select('*').order('display_name'),supabase.rpc('get_score_multiplier')]);setEntries((e||[]) as Entry[]);setProfiles((ps||[]) as Profile[]);setMult(Number(m??10));}}setLoading(false);};
  useEffect(()=>{load();if(!supabase)return;const {data:{subscription}}=supabase.auth.onAuthStateChange(()=>{load()});return()=>subscription.unsubscribe();},[]);
- useEffect(()=>{if(!supabase||!profile)return;const ch=supabase.channel('squad-live').on('postgres_changes',{event:'*',schema:'public',table:'daily_entries'},()=>load()).subscribe();return()=>{supabase.removeChannel(ch)}},[profile?.id]);
+useEffect(() => {
+  if (!supabase || !profile) return;
+
+  const ch = supabase
+    .channel('squad-live')
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'daily_entries'
+    }, () => load())
+    .subscribe();
+
+  return () => {
+    if (supabase) supabase.removeChannel(ch);
+  };
+}, [profile?.id]);
  const logout=async()=>{await supabase?.auth.signOut();setProfile(null);setSession(null)};
  if(!configured)return <Setup/>; if(loading)return <div className="center-screen"><div className="spinner"/><p>Preparing your lock-in space…</p></div>;
  if(!session)return <Auth/>; if(!profile)return <Pending email={session.user.email||''} logout={logout}/>;
